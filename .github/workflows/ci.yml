@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Typecheck & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --coverage
+
+  codegen:
+    name: Codegen pipeline (protoc + ts-proto)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: arduino/setup-protoc@v3
+        with:
+          version: "27.3"
+      - run: npm ci
+      - run: npx ts-node scripts/generate.ts --proto_path example/protos --out example/src/gen
+      - run: npx tsc -p example/tsconfig.json --noEmit
+
+  native-verify:
+    name: Native codec cross-check vs protobuf.js
+    runs-on: ubuntu-latest
+    # Informational: depends on the system libprotobuf version matching the harness API.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler libprotobuf-dev pkg-config g++
+      - run: npm ci
+      - run: npm run verify:native

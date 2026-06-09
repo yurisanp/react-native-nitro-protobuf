@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package sample;
+
+import "google/protobuf/timestamp.proto";
+
+enum Color {
+  COLOR_UNKNOWN = 0;
+  RED = 1;
+  GREEN = 2;
+  BLUE = 3;
+}
+
+message Inner {
+  string label = 1;
+  int32 value = 2;
+}
+
+message Sample {
+  int32 id = 1;
+  string name = 2;
+  int64 big = 3;
+  bytes blob = 4;
+  bool flag = 5;
+  repeated int32 nums = 6;
+  Color color = 7;
+  Inner inner = 8;
+  google.protobuf.Timestamp ts = 9;
+}

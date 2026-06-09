@@ -1,0 +1,64 @@
+{
+  "name": "react-native-nitro-protobuf",
+  "version": "0.1.0",
+  "description": "High-performance Protocol Buffers for React Native, powered by Nitro Modules and a shared-C++ libprotobuf codec.",
+  "main": "lib/commonjs/index.js",
+  "module": "lib/module/index.js",
+  "types": "lib/typescript/src/index.d.ts",
+  "react-native": "src/index.ts",
+  "source": "src/index.ts",
+  "files": [
+    "src",
+    "lib",
+    "nitrogen/generated",
+    "cpp",
+    "ios",
+    "android/src",
+    "android/build.gradle",
+    "android/CMakeLists.txt",
+    "android/gradle.properties",
+    "*.podspec",
+    "react-native.config.js",
+    "nitro.json",
+    "!**/__tests__",
+    "!**/.*"
+  ],
+  "scripts": {
+    "nitrogen": "nitrogen",
+    "specs": "nitrogen && tsc --noEmit",
+    "codegen": "ts-node scripts/generate.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "verify:native": "protoc --include_imports --descriptor_set_out=verify/sample.desc --proto_path=verify verify/sample.proto && g++ -std=c++20 verify/harness.cpp $(pkg-config --cflags --libs protobuf) -o verify/harness && node verify/cross_check.mjs"
+  },
+  "keywords": [
+    "react-native",
+    "nitro",
+    "nitro-modules",
+    "protobuf",
+    "protocol-buffers",
+    "grpc",
+    "serialization"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/jest": "^29.5.12",
+    "@types/node": "^20.11.0",
+    "@types/react": "^19.2.17",
+    "jest": "^29.7.0",
+    "nitrogen": "0.35.9",
+    "protobufjs": "^7.4.0",
+    "react": "19.0.0",
+    "react-native": "0.79.0",
+    "react-native-nitro-modules": "0.35.9",
+    "ts-jest": "^29.4.11",
+    "ts-node": "^10.9.2",
+    "ts-proto": "^2.11.8",
+    "typescript": "^5.4.0"
+  },
+  "peerDependencies": {
+    "react": "*",
+    "react-native": "*",
+    "react-native-nitro-modules": "*"
+  }
+}

@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package chat;
+
+import "google/protobuf/timestamp.proto";
+
+enum Status {
+  STATUS_UNKNOWN = 0;
+  ONLINE = 1;
+  AWAY = 2;
+  OFFLINE = 3;
+}
+
+message User {
+  string id = 1;
+  string name = 2;
+  Status status = 3;
+}
+
+message Attachment {
+  string filename = 1;
+  bytes data = 2;
+}
+
+message Message {
+  string id = 1;
+  User sender = 2;
+  string text = 3;
+  repeated Attachment attachments = 4;
+  map<string, string> metadata = 5;
+  int64 sequence = 6;
+  google.protobuf.Timestamp sent_at = 7;
+}
+
+message Conversation {
+  string id = 1;
+  repeated User participants = 2;
+  repeated Message messages = 3;
+}

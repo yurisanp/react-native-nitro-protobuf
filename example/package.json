@@ -1,0 +1,23 @@
+{
+  "name": "nitro-protobuf-example",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "android": "react-native run-android",
+    "ios": "react-native run-ios",
+    "start": "react-native start",
+    "proto:gen": "ts-node ../scripts/generate.ts --proto_path ./protos --out ./src/gen",
+    "pods": "cd ios && pod install"
+  },
+  "dependencies": {
+    "react": "19.0.0",
+    "react-native": "0.79.0",
+    "react-native-nitro-modules": "0.35.9",
+    "react-native-nitro-protobuf": "link:.."
+  },
+  "devDependencies": {
+    "@react-native/babel-preset": "0.79.0",
+    "@react-native/metro-config": "0.79.0",
+    "ts-node": "^10.9.2"
+  }
+}

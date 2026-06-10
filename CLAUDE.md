@@ -57,6 +57,13 @@ reply in pt-BR when addressed in Portuguese.
 - Don't introduce abstractions, error handling, or deps beyond what the task needs.
 - Prove changes work before declaring done (tests / harness / typecheck).
 
+## Related docs
+
+- Backend contract: [docs/api-sync-laravel.pt-BR.md](docs/api-sync-laravel.pt-BR.md) — how to build a
+  Laravel 12 / PHP 8.2 / MSSQL API that serves protobuf to this package for non-delta full syncs
+  (~2M rows): length-delimited streaming, constant-memory MSSQL cursor, resumable keyset pagination,
+  snapshots, infra. Any change to the streaming wire contract here must stay in sync with that guide.
+
 ## State & roadmap
 
 - **v0.1.0** released 2026-06-10 (GitHub release under `yurisanp`). npm publish still pending.

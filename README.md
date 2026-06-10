@@ -193,6 +193,11 @@ const user = await api.fetch('/v1/user?id=7', User)
 `protoFetchStream` expects a **length-delimited** stream (`[varint length][message]…`, i.e. Google's
 `writeDelimitedTo`); the registry's native `decodeDelimited` splits frames and decodes each message.
 
+> **Building the backend?** See the
+> [Laravel 12 / PHP 8.2 / MSSQL sync API guide](docs/api-sync-laravel.pt-BR.md) (pt-BR) for the
+> wire contract, streaming 2M-row full syncs with constant memory, resumable keyset pagination,
+> snapshots, and infra tuning.
+
 ## API
 
 | Export | Purpose |

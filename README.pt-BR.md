@@ -199,6 +199,11 @@ O `protoFetchStream` espera um stream **length-delimited** (`[varint length][mes
 `writeDelimitedTo` do Google); o `decodeDelimited` nativo do registro separa os frames e decodifica
 cada mensagem.
 
+> **Vai construir o backend?** Veja o
+> [guia da API de sincronismo em Laravel 12 / PHP 8.2 / MSSQL](docs/api-sync-laravel.pt-BR.md) — com o
+> contrato de fios, streaming de full sync de 2M linhas com memória constante, keyset com retomada,
+> snapshots e ajustes de infra.
+
 ## API
 
 | Export | Finalidade |

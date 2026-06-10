@@ -13,11 +13,13 @@
 #error NitroModules cannot be found! Are you sure you installed NitroModules properly?
 #endif
 
-
+// Forward declaration of `DelimitedDecodeResult` to properly resolve imports.
+namespace margelo::nitro::protobuf { struct DelimitedDecodeResult; }
 
 #include <NitroModules/ArrayBuffer.hpp>
 #include <string>
 #include <NitroModules/Promise.hpp>
+#include "DelimitedDecodeResult.hpp"
 
 namespace margelo::nitro::protobuf {
 
@@ -56,6 +58,7 @@ namespace margelo::nitro::protobuf {
       virtual std::string decode(const std::string& typeName, const std::shared_ptr<ArrayBuffer>& bytes) = 0;
       virtual std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>> encodeAsync(const std::string& typeName, const std::string& json) = 0;
       virtual std::shared_ptr<Promise<std::string>> decodeAsync(const std::string& typeName, const std::shared_ptr<ArrayBuffer>& bytes) = 0;
+      virtual DelimitedDecodeResult decodeDelimited(const std::string& typeName, const std::shared_ptr<ArrayBuffer>& bytes) = 0;
 
     protected:
       // Hybrid Setup

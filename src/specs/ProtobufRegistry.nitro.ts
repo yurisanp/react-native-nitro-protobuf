@@ -1,6 +1,20 @@
 import type { HybridObject } from 'react-native-nitro-modules'
 
 /**
+ * The result of decoding a length-delimited protobuf stream buffer.
+ *
+ * A length-delimited stream is a sequence of `[varint length][message]` frames (Google's
+ * `writeDelimitedTo`). Decoding is stateless: pass whatever bytes you have, decode the complete
+ * frames, and re-feed the unconsumed tail (`bytes.slice(bytesConsumed)`) prepended to the next chunk.
+ */
+export interface DelimitedDecodeResult {
+  /** The proto3-canonical-JSON string of each complete message found in the buffer, in order. */
+  messages: string[]
+  /** The number of leading bytes fully consumed; the caller keeps the remaining tail. */
+  bytesConsumed: number
+}
+
+/**
  * The native Protocol Buffers codec.
  *
  * Backed by a single shared-C++ implementation (`HybridProtobufRegistry`) that wraps
@@ -57,4 +71,15 @@ export interface ProtobufRegistry
 
   /** Off-JS-thread variant of {@link decode} for large payloads. */
   decodeAsync(typeName: string, bytes: ArrayBuffer): Promise<string>
+
+  /**
+   * Decode the complete length-delimited (`[varint length][message]…`) frames at the front of
+   * `bytes`. Frame splitting and message decoding both happen natively; the caller is responsible
+   * for re-feeding the unconsumed tail with the next chunk.
+   *
+   * @param typeName Fully-qualified message name, e.g. `"my.pkg.Event"`.
+   * @param bytes    A buffer that may contain zero or more whole frames and a trailing partial frame.
+   * @throws If `typeName` is unknown or a complete frame fails to decode.
+   */
+  decodeDelimited(typeName: string, bytes: ArrayBuffer): DelimitedDecodeResult
 }

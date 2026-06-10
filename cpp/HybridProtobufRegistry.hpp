@@ -43,6 +43,7 @@ public:
   std::string decode(const std::string& typeName, const std::shared_ptr<ArrayBuffer>& bytes) override;
   std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>> encodeAsync(const std::string& typeName, const std::string& json) override;
   std::shared_ptr<Promise<std::string>> decodeAsync(const std::string& typeName, const std::shared_ptr<ArrayBuffer>& bytes) override;
+  DelimitedDecodeResult decodeDelimited(const std::string& typeName, const std::shared_ptr<ArrayBuffer>& bytes) override;
 
 private:
   /// Serialize a proto3-JSON message into protobuf wire bytes. Thread-safe.

@@ -8,6 +8,7 @@
 #include <utility>
 
 #include <google/protobuf/descriptor.pb.h>
+#include <google/protobuf/io/coded_stream.h>
 #include <google/protobuf/message.h>
 #include <google/protobuf/util/json_util.h>
 
@@ -122,6 +123,35 @@ std::shared_ptr<Promise<std::shared_ptr<ArrayBuffer>>> HybridProtobufRegistry::e
       [self, typeName, json]() -> std::shared_ptr<ArrayBuffer> {
         return ArrayBuffer::move(self->encodeToBytes(typeName, json));
       });
+}
+
+DelimitedDecodeResult HybridProtobufRegistry::decodeDelimited(const std::string& typeName,
+                                                              const std::shared_ptr<ArrayBuffer>& bytes) {
+  if (bytes == nullptr || bytes->data() == nullptr || bytes->size() == 0) {
+    return DelimitedDecodeResult({}, 0);
+  }
+
+  const uint8_t* data = bytes->data();
+  const size_t size = bytes->size();
+
+  std::vector<std::string> messages;
+  size_t offset = 0;
+  while (offset < size) {
+    // Read the varint length prefix of the next frame.
+    gpb::io::CodedInputStream coded(data + offset, static_cast<int>(size - offset));
+    uint32_t length = 0;
+    if (!coded.ReadVarint32(&length)) {
+      break; // varint split across the chunk boundary — keep the tail and wait for more.
+    }
+    const size_t prefixSize = static_cast<size_t>(coded.CurrentPosition());
+    if (size - offset - prefixSize < length) {
+      break; // message body not fully arrived yet.
+    }
+    messages.push_back(decodeFromBytes(typeName, data + offset + prefixSize, length));
+    offset += prefixSize + length;
+  }
+
+  return DelimitedDecodeResult(std::move(messages), static_cast<double>(offset));
 }
 
 std::shared_ptr<Promise<std::string>> HybridProtobufRegistry::decodeAsync(

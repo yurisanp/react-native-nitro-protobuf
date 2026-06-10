@@ -104,6 +104,50 @@ const proto = protoFile('chat')
   .toString() // -> proto3 source; write it, commit it, then run the codegen
 ```
 
+## Protofetch — call an API, get decoded protobuf back
+
+Fetch endpoints that return protobuf and get the **decoded, typed** result — the protobuf parsing
+stays native (no `protobuf.js`). Uses [react-native-nitro-fetch](https://github.com/margelo/react-native-nitro-fetch)
+when wired, and falls back to the global `fetch`.
+
+```ts
+import { protoFetch, protoFetchStream, configureProtoFetch } from 'react-native-nitro-protobuf'
+import { fetch } from 'react-native-nitro-fetch'
+import { User, Event } from './gen/api'
+
+configureProtoFetch({ fetch }) // once at startup; optional — defaults to global fetch
+
+// Unary: GET -> native decode -> typed object
+const user = await protoFetch('https://api.example.com/v1/user?id=7', User)
+
+// Send a protobuf body (POST), receive one back
+const saved = await protoFetch('https://api.example.com/v1/user', User, {
+  body: { type: User, value: draft },
+  timeoutMs: 5000,
+  retry: { max: 2 },
+})
+
+// Server stream of length-delimited messages -> decoded one by one (framing split natively)
+for await (const ev of protoFetchStream('https://api.example.com/v1/events', Event)) {
+  handle(ev)
+}
+```
+
+A small client binds a base URL, default headers, and an async auth hook:
+
+```ts
+import { createProtoFetchClient } from 'react-native-nitro-protobuf'
+
+const api = createProtoFetchClient({
+  baseUrl: 'https://api.example.com',
+  auth: async () => ({ Authorization: `Bearer ${await getToken()}` }),
+})
+const user = await api.fetch('/v1/user?id=7', User)
+```
+
+`protoFetchStream` expects a **length-delimited** stream (`[varint length][message]…`, i.e. Google's
+`writeDelimitedTo`); the registry's native `decodeDelimited` splits frames and decodes each message.
+
 ## API
 
 | Export | Purpose |
@@ -114,6 +158,10 @@ const proto = protoFile('chat')
 | `createMessageType<T>(typeName, codec)` | Strongly-typed `encode`/`decode`/`*Async`/`toJSON`/`fromJSON` for one message. |
 | `protoFile(package?)` | Fluent builder that renders proto3 `.proto` source. |
 | `base64ToArrayBuffer(b64)` | Dependency-free base64 decoder. |
+| `protoFetch(url, RespType, opts?)` | Fetch one protobuf message, decoded natively. |
+| `protoFetchStream(url, RespType, opts?)` | Async-iterate a length-delimited protobuf stream. |
+| `configureProtoFetch({ fetch })` | Set the default fetch impl (e.g. NitroFetch). |
+| `createProtoFetchClient(config)` | Client with base URL, default headers, async auth hook. |
 | `getRegistry()` | The underlying native `ProtobufRegistry` HybridObject (advanced use). |
 
 ## Verification

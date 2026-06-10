@@ -20,6 +20,7 @@ namespace margelo::nitro::protobuf {
       prototype.registerHybridMethod("decode", &HybridProtobufRegistrySpec::decode);
       prototype.registerHybridMethod("encodeAsync", &HybridProtobufRegistrySpec::encodeAsync);
       prototype.registerHybridMethod("decodeAsync", &HybridProtobufRegistrySpec::decodeAsync);
+      prototype.registerHybridMethod("decodeDelimited", &HybridProtobufRegistrySpec::decodeDelimited);
     });
   }
 

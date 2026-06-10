@@ -26,6 +26,7 @@ verify/harness
 verify/*.desc
 verify/cpp_out.bin
 verify/input.json
+verify/delimited_in.bin
 
 .DS_Store
 *.log

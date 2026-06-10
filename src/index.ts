@@ -15,4 +15,20 @@ export type {
   OneofBuilder,
   ScalarType,
 } from './proto/builder'
-export type { ProtobufRegistry } from './specs/ProtobufRegistry.nitro'
+export {
+  protoFetch,
+  protoFetchStream,
+  configureProtoFetch,
+  createProtoFetchClient,
+  HttpError,
+} from './fetch'
+export type {
+  ProtoFetchOptions,
+  ProtoFetchClient,
+  ProtoFetchClientConfig,
+  FetchLike,
+  FetchResponse,
+  StreamReader,
+  FetchRequestInit,
+} from './fetch'
+export type { ProtobufRegistry, DelimitedDecodeResult } from './specs/ProtobufRegistry.nitro'

@@ -29,7 +29,7 @@
     "codegen": "ts-node scripts/generate.ts",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "verify:native": "protoc --include_imports --descriptor_set_out=verify/sample.desc --proto_path=verify verify/sample.proto && g++ -std=c++20 verify/harness.cpp $(pkg-config --cflags --libs protobuf) -o verify/harness && node verify/cross_check.mjs"
+    "verify:native": "protoc --include_imports --descriptor_set_out=verify/sample.desc --proto_path=verify verify/sample.proto && g++ -std=c++20 verify/harness.cpp $(pkg-config --cflags --libs protobuf) -o verify/harness && node verify/cross_check.mjs && node verify/delimited_check.mjs"
   },
   "keywords": [
     "react-native",
@@ -59,6 +59,12 @@
   "peerDependencies": {
     "react": "*",
     "react-native": "*",
-    "react-native-nitro-modules": "*"
+    "react-native-nitro-modules": "*",
+    "react-native-nitro-fetch": "*"
+  },
+  "peerDependenciesMeta": {
+    "react-native-nitro-fetch": {
+      "optional": true
+    }
   }
 }

@@ -2,14 +2,31 @@
   "name": "react-native-nitro-protobuf",
   "version": "0.1.0",
   "description": "High-performance Protocol Buffers for React Native, powered by Nitro Modules and a shared-C++ libprotobuf codec.",
-  "main": "lib/commonjs/index.js",
-  "module": "lib/module/index.js",
-  "types": "lib/typescript/src/index.d.ts",
+  "main": "./lib/commonjs/index.js",
+  "module": "./lib/module/index.js",
+  "types": "./lib/typescript/commonjs/index.d.ts",
   "react-native": "src/index.ts",
   "source": "src/index.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./lib/typescript/module/index.d.ts",
+        "default": "./lib/module/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/index.d.ts",
+        "default": "./lib/commonjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "nitro-protobuf-codegen": "scripts/generate.mjs"
+  },
   "files": [
     "src",
     "lib",
+    "scripts/generate.mjs",
     "nitrogen/generated",
     "cpp",
     "ios",
@@ -21,13 +38,17 @@
     "react-native.config.js",
     "nitro.json",
     "!**/__tests__",
+    "!**/__mocks__",
     "!**/.*"
   ],
   "scripts": {
     "nitrogen": "nitrogen",
     "specs": "nitrogen && tsc --noEmit",
-    "codegen": "tsx scripts/generate.ts",
+    "codegen": "node scripts/generate.mjs",
     "typecheck": "tsc --noEmit",
+    "build": "bob build",
+    "clean": "rm -rf lib",
+    "prepare": "bob build",
     "test": "jest",
     "verify:native": "protoc --include_imports --descriptor_set_out=verify/sample.desc --proto_path=verify verify/sample.proto && g++ -std=c++20 verify/harness.cpp $(pkg-config --cflags --libs protobuf) -o verify/harness && node verify/cross_check.mjs && node verify/delimited_check.mjs"
   },
@@ -41,6 +62,9 @@
     "serialization"
   ],
   "license": "MIT",
+  "dependencies": {
+    "ts-proto": "^2.11.8"
+  },
   "devDependencies": {
     "@types/jest": "^29.5.12",
     "@types/node": "^20.11.0",
@@ -50,11 +74,19 @@
     "protobufjs": "^7.4.0",
     "react": "19.0.0",
     "react-native": "0.79.0",
+    "react-native-builder-bob": "^0.40.13",
     "react-native-nitro-modules": "0.35.9",
     "ts-jest": "^29.4.11",
-    "ts-proto": "^2.11.8",
-    "tsx": "^4.22.4",
     "typescript": "^5.4.0"
+  },
+  "react-native-builder-bob": {
+    "source": "src",
+    "output": "lib",
+    "targets": [
+      ["commonjs", { "esm": true }],
+      ["module", { "esm": true }],
+      "typescript"
+    ]
   },
   "peerDependencies": {
     "react": "*",

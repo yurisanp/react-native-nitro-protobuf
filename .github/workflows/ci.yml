@@ -15,9 +15,10 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test -- --coverage
+      - run: npm run build # validate the publishable lib/ output (bob)
 
   codegen:
     name: Codegen pipeline (protoc + ts-proto)
@@ -31,8 +32,8 @@ jobs:
       - uses: arduino/setup-protoc@v3
         with:
           version: "27.3"
-      - run: npm ci
-      - run: npx tsx scripts/generate.ts --proto_path example/protos --out example/src/gen
+      - run: npm ci --ignore-scripts
+      - run: node scripts/generate.mjs --proto_path example/protos --out example/src/gen
       - run: npx tsc -p example/tsconfig.json --noEmit
 
   native-verify:
@@ -47,5 +48,5 @@ jobs:
           node-version: 20
           cache: npm
       - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler libprotobuf-dev pkg-config g++
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run verify:native

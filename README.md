@@ -40,50 +40,87 @@ gives:
 - **Scope:** proto3 + well-known types (Timestamp, Duration, Any, wrappers, …). gRPC/streaming is
   the next milestone (see [Roadmap](#roadmap)).
 
-## Install
+## Add to an existing React Native app
+
+**Requirements:** React Native 0.75+ with the New Architecture enabled, and
+[`react-native-nitro-modules`](https://nitro.margelo.com). For native `fetch` (see
+[Protofetch](#protofetch--call-an-api-get-decoded-protobuf-back)), optionally
+[`react-native-nitro-fetch`](https://github.com/margelo/react-native-nitro-fetch). Building the
+schema also needs `protoc` on your dev machine (`brew install protobuf`).
+
+### 1. Install
 
 ```sh
 npm install react-native-nitro-protobuf react-native-nitro-modules
-cd ios && pod install
+# optional — Protofetch over the native HTTP stack:
+npm install react-native-nitro-fetch
 ```
 
-The Android build compiles `libprotobuf` from source via CMake `FetchContent` (pinned version,
-see [`android/CMakeLists.txt`](android/CMakeLists.txt)); iOS links the `Protobuf-C++` pod. Full
-`libprotobuf` (not `-lite`) is required because the dynamic engine needs descriptors/reflection;
-it adds ~1 MB to the binary.
+### 2. Native setup
+
+- **iOS** (min iOS 13): `cd ios && pod install`. Autolinking registers the `ProtobufRegistry`
+  HybridObject and links the `Protobuf-C++` pod.
+- **Android** (min SDK 24, New Architecture): nothing to do — autolinking and the bundled
+  `CMakeLists.txt` build it. The first build compiles `libprotobuf` from source via CMake
+  `FetchContent` (slow once, cached afterwards).
+
+> **No native code changes in your app** — the module autolinks. The full `libprotobuf` (not
+> `-lite`) is required by the dynamic descriptor engine and adds ~1 MB to the binary.
+
+### 3. Generate types from your `.proto` files
+
+Put your schemas under e.g. `protos/`, then add a script (a `nitro-protobuf-codegen` bin ships with
+the package; `ts-proto` is bundled as a dependency):
+
+```jsonc
+// package.json
+"scripts": {
+  "proto:gen": "nitro-protobuf-codegen --proto_path ./protos --out ./src/gen"
+}
+```
+
+```sh
+npm run proto:gen
+```
+
+This writes `src/gen/<file>.ts` (typed messages) and `src/gen/bundle.ts` (the `FileDescriptorSet`
+inlined as base64). Commit `src/gen`, or regenerate it in a prebuild step and `.gitignore` it.
+
+### 4. Load the schema once, at startup
+
+Register the descriptor set before any encode/decode — e.g. at the very top of your entry file.
+Optionally wire NitroFetch as the default transport in the same place:
+
+```ts
+// index.js (before AppRegistry.registerComponent)
+import { loadDescriptorBundle, configureProtoFetch } from 'react-native-nitro-protobuf'
+import { fetch } from 'react-native-nitro-fetch' // optional
+import { descriptorSetBase64 } from './src/gen/bundle'
+
+loadDescriptorBundle(descriptorSetBase64)
+configureProtoFetch({ fetch }) // optional; without it, Protofetch uses the global fetch
+```
 
 ## Usage
 
-**1. Define and generate** from your `.proto` files:
-
-```sh
-tsx scripts/generate.ts --proto_path ./protos --out ./src/gen
-# wired as `npm run codegen` in this repo
-```
-
-This emits `bundle.desc` (for the native registry) and strongly-typed `*.ts` message objects.
-
-**2. Load the schema once, then encode/decode:**
+Once the schema is loaded, create a strongly-typed codec per message and encode/decode:
 
 ```ts
-import { loadDescriptorBundle, createMessageType } from 'react-native-nitro-protobuf'
-import { Person } from './gen/person' // ts-proto generated message
-import { descriptorSetBase64 } from './gen/bundle' // emitted by the codegen
+import { createMessageType } from 'react-native-nitro-protobuf'
+import { Person } from './src/gen/person' // ts-proto generated message
 
-loadDescriptorBundle(descriptorSetBase64) // base64 descriptor inlined in the JS bundle
+// Keep these at module scope (create once, reuse everywhere).
+export const PersonType = createMessageType<Person>('my.pkg.Person', Person)
 
-const PersonType = createMessageType<Person>('my.pkg.Person', Person)
+const bytes = PersonType.encode({ name: 'Ada', id: 42 }) // ArrayBuffer (encoded natively)
+const person = PersonType.decode(bytes) // Person (decoded natively)
 
-const bytes = PersonType.encode({ name: 'Ada', id: 42 }) // ArrayBuffer
-const person = PersonType.decode(bytes) // Person
-
-// Off the JS thread for large payloads:
+// Off the JS thread for large payloads — keeps the UI responsive:
 const big = await PersonType.encodeAsync(hugeMessage)
 ```
 
-> The codegen emits `bundle.ts` with the `FileDescriptorSet` inlined as base64, so it ships in
-> the JS bundle with no binary-asset wiring. If you'd rather load the raw `bundle.desc` bytes
-> yourself, use `loadDescriptorSet(arrayBuffer)` instead.
+> Prefer the base64 `bundle.ts` for loading the schema (no binary-asset wiring). To load raw
+> `bundle.desc` bytes yourself instead, use `loadDescriptorSet(arrayBuffer)`.
 
 ### Authoring schemas from TypeScript
 
@@ -165,6 +202,42 @@ const user = await api.fetch('/v1/user?id=7', User)
 | `configureProtoFetch({ fetch })` | Set the default fetch impl (e.g. NitroFetch). |
 | `createProtoFetchClient(config)` | Client with base URL, default headers, async auth hook. |
 | `getRegistry()` | The underlying native `ProtobufRegistry` HybridObject (advanced use). |
+
+## Suggestions & best practices
+
+- **Bootstrap once.** Call `loadDescriptorBundle` exactly once, as early as possible (entry file),
+  before any component renders. It is idempotent and cheap to guard, but there's no reason to repeat it.
+- **Create `MessageType`s at module scope.** `createMessageType(...)` is meant to be created once and
+  reused; don't recreate it inside render. In components, `useMemo(() => createMessageType(...), [])`.
+- **Use the async variants for big payloads.** `encodeAsync` / `decodeAsync` (and `protoFetchStream`)
+  keep serialization off the JS thread, so the UI stays at 60fps even for large messages.
+- **Wrap your API in one typed module.** Build a single client and export typed functions — your app
+  never touches URLs or codecs directly:
+
+  ```ts
+  // src/api.ts
+  import { createProtoFetchClient } from 'react-native-nitro-protobuf'
+  import { User, Conversation } from './gen/chat'
+
+  const client = createProtoFetchClient({
+    baseUrl: 'https://api.example.com',
+    auth: async () => ({ Authorization: `Bearer ${await getToken()}` }),
+    retry: { max: 2 },
+    timeoutMs: 10_000,
+  })
+
+  export const api = {
+    getUser: (id: string) => client.fetch(`/v1/users/${id}`, User),
+    streamConversation: (id: string) => client.fetchStream(`/v1/conversations/${id}`, Conversation),
+  }
+  ```
+
+- **Handle `HttpError`.** Non-2xx responses throw `HttpError` (with `.status`); network failures throw
+  the underlying error. Catch around calls and branch on `err instanceof HttpError`.
+- **`.proto` is the source of truth.** Re-run `npm run proto:gen` whenever a schema changes; share the
+  same `.proto` with your backend so client and server types never drift.
+- **Reuse `toJSON` for logging/debugging.** `MessageType.toJSON(value)` gives canonical proto3 JSON
+  without a native round-trip — handy for logs and snapshots.
 
 ## Verification
 

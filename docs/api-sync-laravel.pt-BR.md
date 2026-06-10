@@ -15,6 +15,8 @@ gerar **~2 milhões de linhas** por sincronização.
   `protoFetchStream` + o `decodeDelimited` nativo.
 - No servidor, mantenha a **memória constante**: leia o MSSQL com **cursor (forward-only)** e
   **escreva/flush** cada mensagem; nunca acumule o resultado inteiro em memória.
+- Os dados são **por usuário/tenant**: aplique um `WHERE` obrigatório derivado do **token** (nunca do
+  cliente) — sem ele algumas tabelas teriam ~20M linhas. Exige **índice composto `(escopo, id)`** (Seção 5).
 - Use **keyset pagination** (`?after=<id>`) para permitir **retomada (resume)** alinhada a frames
   quando a conexão móvel cair.
 - Forneça um **manifest** (`total`, `schema_version`, `generated_at`) para o cliente validar
@@ -156,9 +158,10 @@ Antes (ou junto) do stream, exponha um manifest pequeno para o cliente validar q
 Route::get('/v1/sync/{resource}/manifest', [SyncController::class, 'manifest']);
 
 // SyncController::manifest()
-public function manifest(string $resource)
+public function manifest(Request $request, string $resource)
 {
-    $total = DB::connection('sqlsrv')->table($this->table($resource))->count();
+    // MESMO escopo do stream (Seção 5) — senão o total não bate com os frames.
+    $total = ScopedQuery::for($resource, $request->user())->count();
 
     $m = (new \Sync\V1\SyncManifest())
         ->setResource($resource)
@@ -177,7 +180,95 @@ No app: `const manifest = await protoFetch('/v1/sync/customers/manifest', SyncMa
 
 ---
 
-## 5. Streaming "ao vivo" do MSSQL (recomendado p/ dados sempre frescos)
+## 5. Escopo por usuário/tenant (o `WHERE` obrigatório)
+
+Os dados variam conforme o **usuário logado**. Sem o filtro, algumas tabelas teriam **~20 milhões de
+linhas**; com o escopo do usuário, cai para o volume real daquele usuário (ex.: ~2M). Esse `WHERE` é,
+ao mesmo tempo, requisito de **segurança** e de **performance**.
+
+### Regras
+
+- **O escopo vem SEMPRE do token autenticado, no servidor — NUNCA de um parâmetro do cliente.** Aceitar
+  algo como `?tenant_id=` vindo do app é vazamento de dados entre usuários. Derive de `$request->user()`.
+- **Um único ponto de verdade do filtro.** Manifest, stream e snapshot precisam usar exatamente o mesmo
+  `WHERE`; senão o `total` do manifest não bate com o nº de frames do stream.
+- **Índice composto `(<coluna de escopo>, id)`.** Sem ele, `WHERE tenant_id = ? AND id > ? ORDER BY id`
+  vira varredura de milhões de linhas. Com ele, é um *index seek* + range, e o keyset continua barato.
+
+### Query com escopo (ponto único reutilizável)
+
+```php
+// App\Sync\ScopedQuery
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Query\Builder;
+
+final class ScopedQuery
+{
+    /** Query base JÁ filtrada pelo usuário autenticado. Use uma allowlist de recursos. */
+    public static function for(string $resource, Authenticatable $user): Builder
+    {
+        return match ($resource) {
+            'customers' => DB::connection('sqlsrv')->table('customers')
+                ->where('tenant_id', $user->tenant_id)      // escopo do token (server-side)
+                ->select(['id', 'name', 'document', 'active', 'balance', 'updated_at']),
+            // outros recursos...
+            default => abort(404),
+        };
+    }
+}
+```
+
+Manifest, stream e snapshot passam a derivar tudo desse ponto único:
+
+```php
+$total  = ScopedQuery::for($resource, $request->user())->count();          // manifest
+
+$cursor = ScopedQuery::for($resource, $request->user())                    // stream (keyset)
+    ->when($after > 0, fn ($q) => $q->where('id', '>', $after))
+    ->orderBy('id')
+    ->cursor();
+```
+
+Índice recomendado (covering, para não fazer lookup na tabela base a 2M linhas):
+
+```sql
+CREATE INDEX IX_customers_tenant_id ON customers (tenant_id, id)
+  INCLUDE (name, document, active, balance, updated_at);
+```
+
+### Escopo por conjunto (usuário → várias contas/filiais)
+
+Quando o acesso é N:N, filtre por **join** na tabela de permissão (melhor que um `IN (...)` gigante) e
+indexe `(account_id, id)`:
+
+```php
+DB::connection('sqlsrv')->table('customers as c')
+    ->join('user_accounts as ua', 'ua.account_id', '=', 'c.account_id')
+    ->where('ua.user_id', $user->id)
+    ->select(['c.id', 'c.name', 'c.document', 'c.active', 'c.balance', 'c.updated_at'])
+    ->orderBy('c.id');
+```
+
+Para conjuntos de permissão muito grandes, materialize as contas do usuário numa **tabela temporária**
+e faça o join com ela (evita `IN` com milhares de itens).
+
+### Impacto no snapshot (Seção 7)
+
+Um snapshot **global** único não serve quando os dados são por usuário. Opções:
+
+- **Snapshot por tenant** (quando o nº de tenants é gerenciável): um arquivo `.pb` por escopo
+  (`customers.{tenant}.v1.pb`), regenerado por job; **chave de arquivo/cache e manifest por tenant**.
+- **Streaming ao vivo** (Seção 6) com a query escopada — mais simples quando há muitos usuários ou alta
+  sobreposição; aceite o custo no banco, mitigado pelo índice composto acima.
+- **Nunca** sirva o snapshot de um tenant para outro.
+
+> **Defesa em profundidade (opcional):** o MSSQL tem **Row-Level Security (RLS)** — uma policy que
+> filtra por sessão. Boa como rede de segurança, mas mantenha o `WHERE` na aplicação como contrato
+> primário (explícito e portável).
+
+---
+
+## 6. Streaming "ao vivo" do MSSQL (recomendado p/ dados sempre frescos)
 
 Princípios: `StreamedResponse` + **cursor forward-only** do MSSQL + **flush** periódico +
 **keyset pagination** para retomada. Memória fica **constante** (não acumula linhas).
@@ -189,21 +280,20 @@ Route::get('/v1/sync/{resource}', [SyncController::class, 'stream']);
 // SyncController::stream()
 public function stream(Request $request, string $resource): StreamedResponse
 {
-    $table  = $this->table($resource);          // valide o resource contra uma allowlist!
+    $user   = $request->user();                  // escopo SEMPRE do token (Seção 5)
     $after  = (int) $request->query('after', 0); // resume token (último id recebido)
     $schema = '1';
 
-    return response()->stream(function () use ($table, $after) {
+    return response()->stream(function () use ($resource, $user, $after) {
         // Stream longo: sem limite de tempo e sem buffering do PHP/servidor.
         @set_time_limit(0);
         while (ob_get_level() > 0) { ob_end_flush(); }
 
         DB::disableQueryLog(); // não acumular queries em memória
 
-        // Cursor forward-only/unbuffered: o sqlsrv entrega linha a linha do servidor.
-        $cursor = DB::connection('sqlsrv')
-            ->table($table)
-            ->select(['id', 'name', 'document', 'active', 'balance', 'updated_at'])
+        // Query já filtrada pelo usuário (Seção 5) + keyset. Cursor forward-only/unbuffered:
+        // o sqlsrv entrega linha a linha do servidor, então a memória do PHP fica constante.
+        $cursor = ScopedQuery::for($resource, $user)
             ->when($after > 0, fn ($q) => $q->where('id', '>', $after))
             ->orderBy('id') // ordem estável por chave => keyset pagination funciona
             ->cursor();
@@ -243,15 +333,19 @@ public function stream(Request $request, string $resource): StreamedResponse
 - **`cursor()` (forward-only)**: o driver `pdo_sqlsrv` entrega as linhas do servidor sob demanda; a
   memória do PHP não cresce com o nº de linhas. Não use cursores "client-buffered" (scrollable).
 - **Sem Eloquent**: use o **query builder**/PDO cru. Hidratar 2M models é caríssimo em CPU/memória.
-- **Selecione só as colunas necessárias** e tenha **índice** na chave do `orderBy` (`id`).
+- **Selecione só as colunas necessárias** e tenha **índice composto** `(escopo, id)` (Seção 5) — com
+  filtro por usuário, sem ele o keyset varre milhões de linhas.
 - Uma única statement ativa por conexão: não rode outra query enquanto itera o cursor.
 
 ---
 
-## 6. Snapshot pré-computado (recomendado p/ desacoplar carga do banco)
+## 7. Snapshot pré-computado (recomendado p/ desacoplar carga do banco)
 
 Rodar um full sync de 2M linhas **a cada request** é caro para o MSSQL. Gere um **arquivo `.pb`
 length-delimited** em horário off-peak e faça o stream do arquivo (barato; com cache HTTP).
+
+> **Dados por usuário?** Gere um snapshot **por tenant** (arquivo e chave de cache por escopo, ver
+> Seção 5). O exemplo abaixo é global e só vale quando o recurso é idêntico para todos os usuários.
 
 ```php
 // app/Jobs/BuildCustomerSnapshot.php  (agende via scheduler)
@@ -302,12 +396,12 @@ public function streamSnapshot(string $resource): BinaryFileResponse
 
 > **Atenção à retomada por `Range`** em arquivo length-delimited: um offset de byte arbitrário pode
 > cair **no meio de um frame** e quebrar o parsing. Para retomada **alinhada a frame**, prefira o
-> keyset (`?after=`) da Seção 5, ou gere **snapshots em pedaços** (ex.: um arquivo por faixa de id,
+> keyset (`?after=`) da Seção 6, ou gere **snapshots em pedaços** (ex.: um arquivo por faixa de id,
 > `customers.v1.000001.pb`) que o cliente busca em sequência e retoma na granularidade do pedaço.
 
 ### Quando usar cada abordagem
 
-| | Streaming ao vivo (Seção 5) | Snapshot (Seção 6) |
+| | Streaming ao vivo (Seção 6) | Snapshot (Seção 7) |
 | --- | --- | --- |
 | Frescor dos dados | sempre atual | da última geração |
 | Carga no MSSQL | por request | uma vez por geração |
@@ -317,7 +411,7 @@ public function streamSnapshot(string $resource): BinaryFileResponse
 
 ---
 
-## 7. Resiliência e retomada (rede móvel)
+## 8. Resiliência e retomada (rede móvel)
 
 - **Resume token**: o cliente guarda o último `id` recebido e, ao reconectar, chama
   `…/sync/customers?after=<id>`. Como o stream é ordenado por `id` e cada frame é completo, a retomada
@@ -327,11 +421,11 @@ public function streamSnapshot(string $resource): BinaryFileResponse
 - **Idempotência**: o upsert no app deve ser idempotente (chave primária estável), pois um registro
   pode chegar de novo após uma retomada.
 - O `protoFetch`/`createProtoFetchClient` já têm `retry`/`timeout`; alinhe os timeouts do servidor
-  (Seção 9) para não cortar streams longos.
+  (Seção 10) para não cortar streams longos.
 
 ---
 
-## 8. Performance
+## 9. Performance
 
 - **Use `ext-protobuf` (C)** — serializar 2M mensagens em PHP puro é lento.
 - **Flush em lotes** (ex.: a cada 1.000 frames) — equilibra throughput e syscalls.
@@ -343,7 +437,7 @@ public function streamSnapshot(string $resource): BinaryFileResponse
 
 ---
 
-## 9. Infraestrutura (timeouts e buffering)
+## 10. Infraestrutura (timeouts e buffering)
 
 Streams longos exigem ajuste de timeouts e desligar buffering intermediário:
 
@@ -356,16 +450,18 @@ Streams longos exigem ajuste de timeouts e desligar buffering intermediário:
 
 ---
 
-## 10. Segurança
+## 11. Segurança
 
 - **Bearer token** nas rotas de sync — casa com o hook `auth` do `createProtoFetchClient`
   (`Authorization: Bearer …`).
+- **Escopo do usuário/tenant SEMPRE derivado do token** (Seção 5), nunca de parâmetro do cliente —
+  caso contrário há vazamento de dados entre usuários (bug crítico).
 - **Allowlist** de `{resource}` → tabela/colunas (nunca interpole o nome da tabela direto).
 - Autorização por recurso/tenant; **rate limit** (full sync de 2M linhas é caro); **TLS** sempre.
 
 ---
 
-## 11. Tratamento de erros
+## 12. Tratamento de erros
 
 - **Antes do stream começar** (auth inválida, recurso inexistente, manifest): responda com status HTTP
   normal (`401`/`404`/`500`). No app isso vira `HttpError` (com `.status`).
@@ -376,7 +472,7 @@ Streams longos exigem ajuste de timeouts e desligar buffering intermediário:
 
 ---
 
-## 12. Lado do cliente (React Native) — como consome
+## 13. Lado do cliente (React Native) — como consome
 
 ```ts
 import { createProtoFetchClient } from 'react-native-nitro-protobuf'
@@ -409,12 +505,15 @@ async function fullSyncCustomers(lastId = 0) {
 
 ---
 
-## 13. Checklist de validação
+## 14. Checklist de validação
 
 - [ ] O endpoint de stream produz `[varint len][message]…` (use o `nitro_frame()` deste guia).
 - [ ] `protoc` PHP gerado do **mesmo `.proto`** do app; números de campo idênticos.
+- [ ] **Escopo por usuário derivado do token** (não do cliente); manifest, stream e snapshot usam o
+      **mesmo `WHERE`**; existe **índice composto `(escopo, id)`**. Teste com 2 usuários: nenhum vê o
+      dado do outro.
 - [ ] Cursor forward-only do MSSQL; memória do PHP fica constante em 2M linhas (monitore).
-- [ ] `manifest.total` bate com o nº de frames do stream.
+- [ ] `manifest.total` bate com o nº de frames do stream (com o mesmo escopo).
 - [ ] Retomada `?after=` reinicia em **fronteira de frame** e o upsert é idempotente.
 - [ ] Cross-check: pegue alguns frames gerados pelo PHP e confirme que decodificam no app **e** com o
       `protobuf.js` (mesma técnica do `verify/` deste pacote) antes de ir pra produção.

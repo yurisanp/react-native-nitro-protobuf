@@ -55,7 +55,7 @@ it adds ~1 MB to the binary.
 **1. Define and generate** from your `.proto` files:
 
 ```sh
-ts-node scripts/generate.ts --proto_path ./protos --out ./src/gen
+tsx scripts/generate.ts --proto_path ./protos --out ./src/gen
 # wired as `npm run codegen` in this repo
 ```
 

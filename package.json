@@ -26,7 +26,7 @@
   "scripts": {
     "nitrogen": "nitrogen",
     "specs": "nitrogen && tsc --noEmit",
-    "codegen": "ts-node scripts/generate.ts",
+    "codegen": "tsx scripts/generate.ts",
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "verify:native": "protoc --include_imports --descriptor_set_out=verify/sample.desc --proto_path=verify verify/sample.proto && g++ -std=c++20 verify/harness.cpp $(pkg-config --cflags --libs protobuf) -o verify/harness && node verify/cross_check.mjs && node verify/delimited_check.mjs"
@@ -52,15 +52,15 @@
     "react-native": "0.79.0",
     "react-native-nitro-modules": "0.35.9",
     "ts-jest": "^29.4.11",
-    "ts-node": "^10.9.2",
     "ts-proto": "^2.11.8",
+    "tsx": "^4.22.4",
     "typescript": "^5.4.0"
   },
   "peerDependencies": {
     "react": "*",
     "react-native": "*",
-    "react-native-nitro-modules": "*",
-    "react-native-nitro-fetch": "*"
+    "react-native-nitro-fetch": "*",
+    "react-native-nitro-modules": "*"
   },
   "peerDependenciesMeta": {
     "react-native-nitro-fetch": {

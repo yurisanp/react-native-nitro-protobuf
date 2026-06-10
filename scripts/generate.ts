@@ -1,4 +1,4 @@
-#!/usr/bin/env ts-node
+#!/usr/bin/env tsx
 /**
  * Codegen for react-native-nitro-protobuf.
  *
@@ -9,7 +9,7 @@
  *                             emit only the proto3-JSON codec (no JS binary runtime).
  *
  * Usage:
- *   ts-node scripts/generate.ts --proto_path ./protos --out ./src/gen
+ *   tsx scripts/generate.ts --proto_path ./protos --out ./src/gen
  *
  * Requires `protoc` on PATH and `ts-proto` installed (devDependency).
  */

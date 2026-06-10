@@ -1,5 +1,7 @@
 # react-native-nitro-protobuf
 
+**English** · [Português (Brasil)](README.pt-BR.md)
+
 High-performance [Protocol Buffers](https://protobuf.dev) for React Native, powered by
 [Nitro Modules](https://nitro.margelo.com) and a **single shared-C++ implementation** of
 Google's `libprotobuf`.

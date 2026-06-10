@@ -50,7 +50,8 @@ C++ compartilhado oferece:
 [`react-native-nitro-modules`](https://nitro.margelo.com). Para `fetch` nativo (veja
 [Protofetch](#protofetch--chame-uma-api-e-receba-o-protobuf-já-decodificado)), opcionalmente
 [`react-native-nitro-fetch`](https://github.com/margelo/react-native-nitro-fetch). Para gerar o
-schema você também precisa do `protoc` na máquina de desenvolvimento (`brew install protobuf`).
+schema você também precisa do `protoc` na máquina de desenvolvimento — funciona em macOS, Linux e
+Windows (`brew install protobuf` · `apt install -y protobuf-compiler` · `winget install protobuf`).
 
 ### 1. Instale
 
@@ -87,8 +88,13 @@ acompanha o pacote; o `ts-proto` já vem como dependência):
 npm run proto:gen
 ```
 
-Isso gera `src/gen/<arquivo>.ts` (mensagens tipadas) e `src/gen/bundle.ts` (o `FileDescriptorSet`
-embutido como base64). Faça commit de `src/gen`, ou gere num passo de prebuild e coloque no `.gitignore`.
+Isso gera `<out>/<arquivo>.ts` (mensagens tipadas) e `<out>/bundle.ts` (o `FileDescriptorSet`
+embutido como base64). Faça commit da saída, ou gere num passo de prebuild e coloque no `.gitignore`.
+
+> **O diretório de saída é totalmente livre — `src/gen` é só um exemplo.** O `--out` aceita qualquer
+> caminho (ex.: `--out ./app/proto`, `--out ./generated`, ou até fora de `src`). A biblioteca não
+> exige nenhuma pasta: você apenas faz `import` dos arquivos gerados, então coloque-os onde fizer
+> sentido no seu projeto. Da mesma forma, `--proto_path` pode apontar para onde estiverem seus `.proto`.
 
 ### 4. Carregue o schema uma vez, na inicialização
 
@@ -99,7 +105,7 @@ entrada. Opcionalmente, configure o NitroFetch como transporte padrão no mesmo 
 // index.js (antes do AppRegistry.registerComponent)
 import { loadDescriptorBundle, configureProtoFetch } from 'react-native-nitro-protobuf'
 import { fetch } from 'react-native-nitro-fetch' // opcional
-import { descriptorSetBase64 } from './src/gen/bundle'
+import { descriptorSetBase64 } from './src/gen/bundle' // <- seu caminho de --out, onde você gerou
 
 loadDescriptorBundle(descriptorSetBase64)
 configureProtoFetch({ fetch }) // opcional; sem isso, o Protofetch usa o fetch global

@@ -7,8 +7,12 @@ on:
 
 jobs:
   test:
-    name: Typecheck & test
-    runs-on: ubuntu-latest
+    name: Typecheck & test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,8 +25,12 @@ jobs:
       - run: npm run build # validate the publishable lib/ output (bob)
 
   codegen:
-    name: Codegen pipeline (protoc + ts-proto)
-    runs-on: ubuntu-latest
+    name: Codegen pipeline (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,12 +42,15 @@ jobs:
           version: "27.3"
       - run: npm ci --ignore-scripts
       - run: node scripts/generate.mjs --proto_path example/protos --out example/src/gen
+      # also prove a non-default output directory works (out is not tied to src/gen)
+      - run: node scripts/generate.mjs --proto_path example/protos --out build/proto-out
       - run: npx tsc -p example/tsconfig.json --noEmit
 
   native-verify:
     name: Native codec cross-check vs protobuf.js
     runs-on: ubuntu-latest
-    # Informational: depends on the system libprotobuf version matching the harness API.
+    # Linux-only: needs g++/libprotobuf. Informational — depends on the system
+    # libprotobuf version matching the harness API.
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4

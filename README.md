@@ -46,7 +46,8 @@ gives:
 [`react-native-nitro-modules`](https://nitro.margelo.com). For native `fetch` (see
 [Protofetch](#protofetch--call-an-api-get-decoded-protobuf-back)), optionally
 [`react-native-nitro-fetch`](https://github.com/margelo/react-native-nitro-fetch). Building the
-schema also needs `protoc` on your dev machine (`brew install protobuf`).
+schema also needs `protoc` on your dev machine — works on macOS, Linux and Windows
+(`brew install protobuf` · `apt install -y protobuf-compiler` · `winget install protobuf`).
 
 ### 1. Install
 
@@ -83,8 +84,13 @@ the package; `ts-proto` is bundled as a dependency):
 npm run proto:gen
 ```
 
-This writes `src/gen/<file>.ts` (typed messages) and `src/gen/bundle.ts` (the `FileDescriptorSet`
-inlined as base64). Commit `src/gen`, or regenerate it in a prebuild step and `.gitignore` it.
+This writes `<out>/<file>.ts` (typed messages) and `<out>/bundle.ts` (the `FileDescriptorSet`
+inlined as base64). Commit the output, or regenerate it in a prebuild step and `.gitignore` it.
+
+> **The output directory is entirely up to you — `src/gen` is just an example.** `--out` accepts any
+> path (e.g. `--out ./app/proto`, `--out ./generated`, or even outside `src`). The library has no
+> required folder: you only ever `import` the generated files, so put them wherever fits your project.
+> Likewise `--proto_path` can point anywhere your `.proto` files live.
 
 ### 4. Load the schema once, at startup
 
@@ -95,7 +101,7 @@ Optionally wire NitroFetch as the default transport in the same place:
 // index.js (before AppRegistry.registerComponent)
 import { loadDescriptorBundle, configureProtoFetch } from 'react-native-nitro-protobuf'
 import { fetch } from 'react-native-nitro-fetch' // optional
-import { descriptorSetBase64 } from './src/gen/bundle'
+import { descriptorSetBase64 } from './src/gen/bundle' // <- your --out path, wherever you generated
 
 loadDescriptorBundle(descriptorSetBase64)
 configureProtoFetch({ fetch }) // optional; without it, Protofetch uses the global fetch
